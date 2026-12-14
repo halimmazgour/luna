@@ -8,3 +8,6 @@ data/
 .venv/
 __pycache__/
 *.pyc
+
+# Downloaded speech models (large; re-downloadable)
+models/

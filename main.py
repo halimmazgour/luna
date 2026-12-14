@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
-
+import queue
+import re
+import sys
+import threading
 from datetime import datetime
 
 import httpx
@@ -24,14 +27,45 @@ HELP = """Commands:
   !<message>  send straight to Gemini (heavy tasks), e.g. !plan my study week
   /tools      list the tools
   /reminders  list upcoming reminders and timers
+  /voice      turn voice on/off (hold Left Ctrl to talk)
+  /mics       list microphones (set MIC in config.py to pick one)
   /reset      start a fresh conversation
   /help       show this help
   /quit       exit"""
 
+# Everything you say or type lands in this queue as (kind, text): kind is "typed", "voice" or "eof".
+inbox: queue.Queue[tuple[str, str]] = queue.Queue()
+mouth = None   # voice.Mouth once loaded
+ptt = None     # voice.PushToTalk while voice is on
+PROMPT = "You: "
+
+
+def read_keyboard() -> None:
+    for line in sys.stdin:
+        inbox.put(("typed", line.strip().lstrip("﻿")))  # ﻿: invisible marker some shells add
+    inbox.put(("eof", ""))
+
+
+def next_message() -> tuple[str, str]:
+    while True:  # short timeouts keep Ctrl+C working on Windows
+        try:
+            return inbox.get(timeout=0.2)
+        except queue.Empty:
+            pass
+
+
+def say(text: str) -> None:
+    if mouth:
+        threading.Thread(target=mouth.say, args=(text,), daemon=True).start()
+
 
 def ask_permission(action: str) -> bool:
     print(f"{YELLOW}  ? {config.ASSISTANT_NAME} wants to {action}{RESET}")
-    return input(f"{YELLOW}    Allow? [y/N] {RESET}").strip().lower() in ("y", "yes")
+    print(f"{YELLOW}    Allow? [y/N] {RESET}", end="", flush=True)
+    kind, answer = next_message()
+    if kind == "voice":
+        print(answer)
+    return answer.strip(" .!").lower() in ("y", "yes", "yeah", "yep", "sure", "ok", "okay", "go ahead", "do it")
 
 
 def show_tool_call(name: str, args: dict) -> None:
@@ -54,15 +88,70 @@ def on_reminder(reminder: dict, missed: bool) -> None:
         toast.show()
     except Exception:
         print("\a", end="")  # notification failed: at least beep
+    if config.SPEAK_REPLIES != "never":
+        say(("Reminder: " if reminder["kind"] == "reminder" else "") + reminder["text"])
     # Print above the prompt, then redraw it so you can keep typing.
-    print(f"\r{YELLOW}  >>> {title}: {text}{RESET}\nYou: ", end="", flush=True)
+    print(f"\r{YELLOW}  >>> {title}: {text}{RESET}\n{PROMPT}", end="", flush=True)
+
+
+def voice_status(text: str) -> None:
+    print(f"\r{GREY}  ({text}){RESET}  ", end="", flush=True)
+
+
+def start_voice() -> None:
+    """Load the voice and start listening for the push-to-talk key. Typing keeps working if this fails."""
+    global mouth, ptt
+    try:
+        import voice
+        if mouth is None:
+            mouth = voice.Mouth()
+        ptt = voice.PushToTalk(on_text=lambda t: inbox.put(("voice", t)), on_status=voice_status, mouth=mouth)
+        key = "Left Ctrl" if config.PUSH_TO_TALK_KEY == "ctrl_l" else config.PUSH_TO_TALK_KEY
+        print(f"{GREY}  Voice on: hold {key} to talk (mic: {ptt.mic_name}).{RESET}")
+    except Exception as e:  # no mic, missing model files...
+        ptt = None
+        print(f"{YELLOW}  Voice is off: {e}{RESET}")
+
+
+def stop_voice() -> None:
+    global ptt
+    if ptt:
+        ptt.close()
+        ptt = None
+    if mouth:
+        mouth.stop()
+    print(f"{GREY}  Voice off. Type /voice to turn it back on.{RESET}")
+
+
+def show_mics() -> None:
+    import voice
+    mics = voice.list_mics()
+    in_use = ptt.recorder.device if ptt else None
+    for i, name in mics:
+        print(f"  {name}{'   <- in use' if i == in_use else ''}")
+    if not mics:
+        print("  No microphones connected.")
+
+
+GREETING_WORDS = {"hey", "hi", "hello", "yo", "ok", "okay", "luna", config.ASSISTANT_NAME.lower()}
+
+
+def is_greeting(text: str) -> bool:
+    """'Hey Luna', 'Luna?', 'Hi', 'Okay Luna'... with nothing else in it."""
+    words = re.findall(r"[a-z]+", text.lower())
+    called = {"luna", config.ASSISTANT_NAME.lower(), "hey", "hi", "hello", "yo"}  # a bare "okay" isn't a greeting
+    return 0 < len(words) <= 3 and all(w in GREETING_WORDS for w in words) and bool(called & set(words))
 
 
 def build_system_prompt() -> str:
     memories = memory_summary()
+    prompt = config.SYSTEM_PROMPT
+    if config.VOICE_ENABLED:
+        prompt += ("\nSome messages are spoken and transcribed, so they may contain small mistakes: "
+                   "guess the intended words. Spoken replies are read aloud, so keep those short and plain.")
     if memories:
-        return f"{config.SYSTEM_PROMPT}\n\nWhat you remember about the user:\n{memories}"
-    return config.SYSTEM_PROMPT
+        prompt += f"\n\nWhat you remember about the user:\n{memories}"
+    return prompt
 
 
 def new_brain(tools) -> Brain:
@@ -74,15 +163,24 @@ def main() -> None:
     brain = new_brain(tools)
     gemini_status = config.GEMINI_MODEL if config.GEMINI_API_KEY else "off (no key in .env)"
     print(f"{CYAN}{config.ASSISTANT_NAME} online. Local: {config.LOCAL_MODEL} | Heavy: {gemini_status} | "
-          f"{len(tools)} tools. Type /help for commands.{RESET}\n")
+          f"{len(tools)} tools. Type /help for commands.{RESET}")
+    if config.VOICE_ENABLED:
+        start_voice()
+    print()
     start_checker(on_reminder)
+    threading.Thread(target=read_keyboard, daemon=True).start()
 
     while True:
+        print(PROMPT, end="", flush=True)
         try:
-            user = input("You: ").strip()
-        except (EOFError, KeyboardInterrupt):
+            kind, user = next_message()
+        except KeyboardInterrupt:
+            kind, user = "eof", ""
+        if kind == "eof":
             print(f"\n{CYAN}{config.ASSISTANT_NAME}: Goodbye.{RESET}")
             return
+        if kind == "voice":
+            print(f"\r{PROMPT}{user}   {GREY}(spoken){RESET}")
         if not user:
             continue
 
@@ -103,9 +201,21 @@ def main() -> None:
         if cmd == "/reminders":
             print(list_reminders())
             continue
+        if cmd == "/voice":
+            stop_voice() if ptt else start_voice()
+            continue
+        if cmd == "/mics":
+            show_mics()
+            continue
         if cmd == "/reset":
             brain = new_brain(tools)
             print(f"{GREY}  (conversation cleared){RESET}")
+            continue
+
+        if is_greeting(user):
+            print(f"{CYAN}{config.ASSISTANT_NAME}: {config.GREETING_REPLY}{RESET}\n")
+            if config.SPEAK_REPLIES == "always" or (config.SPEAK_REPLIES == "voice" and kind == "voice"):
+                say(config.GREETING_REPLY)
             continue
 
         try:
@@ -125,6 +235,8 @@ def main() -> None:
             print(f"{GREY}  ({reply.note}){RESET}")
         colour, tag = (MAGENTA, " [Gemini]") if reply.source == "gemini" else (CYAN, "")
         print(f"{colour}{config.ASSISTANT_NAME}{tag}: {reply.text}{RESET}\n")
+        if config.SPEAK_REPLIES == "always" or (config.SPEAK_REPLIES == "voice" and kind == "voice"):
+            say(reply.text)
 
 
 if __name__ == "__main__":

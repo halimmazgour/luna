@@ -34,13 +34,30 @@ ASSISTANT_NAME = "Luna"
 DATA_DIR = ROOT / "data"        # memory and other saved state live here
 DATA_DIR.mkdir(exist_ok=True)
 
+# ---- Voice (all local) ----
+VOICE_ENABLED = True            # hold the push-to-talk key to speak to Luna
+PUSH_TO_TALK_KEY = "ctrl_l"     # Left Ctrl. Others: "alt_r", "f8", "caps_lock" ... (pynput key names)
+MIC = ""                        # "" = automatic, or part of a mic's name, e.g. "EarFun" (type /mics to list)
+SPEAK_REPLIES = "voice"         # "voice" = answer out loud when you spoke, "always", or "never"
+WHISPER_MODEL = "small"         # speech-to-text: "base" is faster, "medium" more accurate
+WHISPER_LANGUAGE = "en"         # language you speak in; "" = auto-detect (less reliable on short phrases)
+WHISPER_HINTS = "Luna, Benguerir, Casablanca, Marrakesh, Rabat, Spotify"  # names it should spell right
+PIPER_VOICE = "en_US-hfc_female-medium"  # or "en_US-amy-medium"; files live in models/piper
+MODELS_DIR = ROOT / "models"
+
+CONFIRMATIONS = ["Okay sir.", "Done.", "Sure thing.", "Right away."]  # how Luna confirms actions
+GREETING_REPLY = "Yes sir, how can I help you?"  # instant answer when you just say "Hey Luna", "Luna", "Hi"...
+
 SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a female personal assistant running on the user's Windows PC.
 You talk with the user in a terminal. Be concise, warm and a little witty, like a capable butler.
 Use your tools to act on the user's computer instead of guessing. For weather, use get_weather. For anything else current (news, prices, recent events), use web_search.
 For heavy tasks (long explanations, planning, writing, coding, research, current events), use ask_gemini.
 When you learn something lasting about the user (name, preferences, routines, projects), save it with the remember tool.
+When the user tells you how to behave from now on ("next time...", "always...", "stop..."), call remember to save it before you reply, then follow it for the rest of the conversation. Never claim you saved something unless the remember tool ran.
 If no tool can do what the user asks, say so plainly and suggest how that tool could be added.
-Keep replies short and plain: this is a terminal, so avoid heavy markdown."""
+Keep replies short and plain: this is a terminal, so avoid heavy markdown and emojis. Never add "let me know if you need anything else".
+After doing an action successfully, reply with only one of these, without quote marks: {" / ".join(CONFIRMATIONS)}
+For questions, give just the answer in one short sentence."""
 
 GEMINI_SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a warm, witty personal assistant, talking directly to the user.
 Answer the task fully and accurately. Never mention being handed a task, a cloud model or another assistant:

@@ -23,6 +23,22 @@ Free to run: a **local model** (Ollama, Qwen3 8B) does everyday work on your PC,
 
 Without a Gemini key Luna still works, fully local.
 
+## Voice
+
+Hold **Left Ctrl**, speak, let go. Luna writes what she heard, answers, and reads the answer
+aloud. Typing still works at the same time. Everything runs on your PC: faster-whisper hears
+(speech-to-text), Piper speaks.
+
+- First time, download the speech models (about 600 MB, into `models/`):
+  ```powershell
+  .venv\Scripts\python -m piper_tts.download_voices --download-dir models\piper en_US-hfc_female-medium
+  .venv\Scripts\python -c "from faster_whisper import WhisperModel; WhisperModel('small', download_root='models/whisper')"
+  ```
+- Shortcuts like Ctrl+C are ignored, and so are taps under half a second.
+- Pressing the key while Luna talks interrupts her.
+- `/mics` lists microphones; set `MIC` in `config.py` to pick one. `/voice` turns voice on or off.
+- Other settings in `config.py`: the key, which voice, the speech model size, and when to speak replies.
+
 ## How routing works
 
 | Situation | Who answers |

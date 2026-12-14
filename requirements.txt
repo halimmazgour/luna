@@ -3,3 +3,9 @@ google-genai
 ddgs
 httpx
 winotify
+# voice
+faster-whisper
+piper-tts
+sounddevice
+pynput
+numpy
