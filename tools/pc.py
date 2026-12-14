@@ -23,7 +23,7 @@ def _normalize_url(url: str) -> str:
     return url if url.startswith(("http://", "https://")) else "https://" + url
 
 
-@tool
+@tool(action=True)
 def open_website(url: str) -> str:
     """Open a website in the user's default browser.
 
@@ -78,7 +78,7 @@ def find_app(name: str) -> tuple[str, str]:
     raise LookupError(f"No installed app matches '{name}'." + (f" Closest: {close}." if close else ""))
 
 
-@tool
+@tool(action=True)
 def open_app(name: str) -> str:
     """Open an installed Windows app, e.g. "spotify", "notepad", "calculator", "vs code", "steam".
     Typos are fine: the closest installed app is found automatically.
@@ -94,8 +94,17 @@ def open_app(name: str) -> str:
 
 @tool
 def system_info() -> str:
-    """Get basic info about this PC: OS, CPU count, free disk space on the system drive."""
+    """Get info about this PC: OS, CPU, RAM (memory) total and in use, free disk space on the system drive."""
+    import ctypes
+
+    class MemoryStatus(ctypes.Structure):  # Windows' GlobalMemoryStatusEx
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                    ("free", ctypes.c_ulonglong)] + [(f"x{i}", ctypes.c_ulonglong) for i in range(5)]
+
+    mem = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
     drive = os.environ.get("SystemDrive", "C:") + "\\"
     total, _, free = shutil.disk_usage(drive)
     return (f"{platform.system()} {platform.release()} ({platform.version()}), "
-            f"{os.cpu_count()} CPU threads, {free / 1e9:.1f} GB free of {total / 1e9:.1f} GB on {drive}")
+            f"{os.cpu_count()} CPU threads, RAM {mem.total / 2**30:.1f} GB total, {mem.free / 2**30:.1f} GB free "
+            f"({mem.load}% in use), disk {free / 1e9:.1f} GB free of {total / 1e9:.1f} GB on {drive}")

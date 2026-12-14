@@ -154,6 +154,21 @@ def build_system_prompt() -> str:
     return prompt
 
 
+def warm_up(brain: Brain) -> None:
+    try:
+        brain.warm_up()
+    except Exception:
+        pass  # Ollama not running: the real message will show the error
+
+
+def goodbye(brain: Brain) -> None:
+    print(f"\n{CYAN}{config.ASSISTANT_NAME}: Goodbye.{RESET}")
+    try:
+        brain.unload()  # give the GPU memory back
+    except Exception:
+        pass
+
+
 def new_brain(tools) -> Brain:
     return Brain(tools, build_system_prompt(), ask_permission, show_tool_call)
 
@@ -169,6 +184,7 @@ def main() -> None:
     print()
     start_checker(on_reminder)
     threading.Thread(target=read_keyboard, daemon=True).start()
+    threading.Thread(target=warm_up, args=(brain,), daemon=True).start()
 
     while True:
         print(PROMPT, end="", flush=True)
@@ -177,7 +193,7 @@ def main() -> None:
         except KeyboardInterrupt:
             kind, user = "eof", ""
         if kind == "eof":
-            print(f"\n{CYAN}{config.ASSISTANT_NAME}: Goodbye.{RESET}")
+            goodbye(brain)
             return
         if kind == "voice":
             print(f"\r{PROMPT}{user}   {GREY}(spoken){RESET}")
@@ -186,7 +202,7 @@ def main() -> None:
 
         cmd = user.lower()
         if cmd in ("/quit", "/exit"):
-            print(f"{CYAN}{config.ASSISTANT_NAME}: Goodbye.{RESET}")
+            goodbye(brain)
             return
         if cmd == "/help":
             print(HELP)

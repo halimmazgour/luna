@@ -7,7 +7,7 @@ from registry import tool
 from tools.pc import open_app
 
 
-@tool
+@tool(action=True)
 def setup_workspace(name: str = "work") -> str:
     """Set up a workspace: open all of its apps at once. Use for "set up my workspace", "get me ready for work".
 
@@ -27,6 +27,6 @@ def setup_workspace(name: str = "work") -> str:
         except Exception as e:
             failed.append(f"{app} ({e})")
     result = f"Workspace '{key}': opened {', '.join(opened) or 'nothing'}."
-    if failed:
-        result += f" Couldn't open: {'; '.join(failed)}."
+    if failed:  # an error, so Luna explains instead of just saying "Done."
+        raise RuntimeError(f"{result} Couldn't open: {'; '.join(failed)}.")
     return result

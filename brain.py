@@ -11,6 +11,7 @@ Routing:
 from __future__ import annotations
 
 import json
+import random
 from dataclasses import dataclass
 from typing import Callable
 
@@ -58,6 +59,17 @@ class Brain:
 
     # ---- public -------------------------------------------------------------
 
+    def warm_up(self) -> None:
+        """Load the model and let it read the instructions and tool list once, so the first real
+        message is fast (Ollama caches that reading). Run it in the background at startup."""
+        self.client.chat(model=config.LOCAL_MODEL, messages=self.messages + [{"role": "user", "content": "hi"}],
+                         tools=self._tool_definitions(), think=config.LOCAL_THINK,
+                         keep_alive=config.KEEP_ALIVE, options={"num_predict": 1})
+
+    def unload(self) -> None:
+        """Free the GPU memory (called when Luna quits)."""
+        self.client.generate(model=config.LOCAL_MODEL, prompt="", keep_alive=0)
+
     def ask(self, user_text: str) -> Reply:
         start = len(self.messages)
         try:
@@ -91,6 +103,7 @@ class Brain:
                 messages=self.messages,
                 tools=self._tool_definitions(),
                 think=config.LOCAL_THINK,
+                keep_alive=config.KEEP_ALIVE,
             )
             msg = response.message
             self.messages.append(msg.model_dump(exclude_none=True))
@@ -98,6 +111,8 @@ class Brain:
             if not msg.tool_calls:
                 return Reply((msg.content or "").strip() or "(no reply)", "local", note)
 
+            quick_ok = True  # stays True if every tool this round was an action that worked
+            extra = ""
             for call in msg.tool_calls:
                 name, args = call.function.name, dict(call.function.arguments or {})
                 self.on_tool_call(name, args)
@@ -115,8 +130,18 @@ class Brain:
                     self.messages.append({"role": "assistant", "content": answer})
                     return Reply(answer, "gemini")
 
-                text, _ = self._run_tool(name, args)
+                text, is_error = self._run_tool(name, args)
                 self._tool_result(name, text)
+                tool = self.tools.get(name)
+                quick_ok = quick_ok and not is_error and bool(tool and tool.action)
+                if "closest match" in text:  # worth telling: she guessed what you meant
+                    extra = f" {text}"
+
+            if quick_ok:
+                # Actions that worked: answer "Done." ourselves instead of a second model call (~1.5 s saved).
+                reply = random.choice(config.CONFIRMATIONS) + extra
+                self.messages.append({"role": "assistant", "content": reply})
+                return Reply(reply, "local", note)
 
         return Reply("(Stopped: too many tool calls in a row.)", "local", note)
 

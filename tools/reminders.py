@@ -88,7 +88,7 @@ def parse_at(at: str, now: datetime | None = None) -> datetime:
 
 # ---- tools ------------------------------------------------------------------
 
-@tool
+@tool(action=True)
 def set_reminder(text: str, minutes: int = 0, hours: int = 0, at: str = "") -> str:
     """Set a reminder. Give EITHER a delay (minutes and/or hours from now) OR a clock time in `at`.
 
@@ -110,7 +110,7 @@ def set_reminder(text: str, minutes: int = 0, hours: int = 0, at: str = "") -> s
     return f"Reminder #{item['id']} set for {_when(due)}: {text}"
 
 
-@tool
+@tool(action=True)
 def set_timer(minutes: int = 0, seconds: int = 0, label: str = "") -> str:
     """Start a countdown timer, e.g. 10 minutes for tea.
 
@@ -144,7 +144,7 @@ def _describe_cancel(args: dict) -> str:
     return f'delete {item["kind"]} #{item["id"]} ({_when(datetime.fromisoformat(item["due"]))}): "{item["text"]}"'
 
 
-@tool(confirm=True, describe=_describe_cancel)
+@tool(confirm=True, describe=_describe_cancel, action=True)
 def cancel_reminder(reminder_id: int) -> str:
     """Cancel (delete) a reminder or timer by its id. Use list_reminders first to see ids.
 

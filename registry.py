@@ -42,6 +42,7 @@ class Tool:
     input_schema: dict
     confirm: bool = False
     describe: Callable[[dict], str] | None = None  # plain-English summary shown when asking permission
+    action: bool = False  # on success, reply "Done." without a second model call
 
     def summary(self, args: dict) -> str:
         """What this call will do, e.g. "open Spotify". May raise if the call can't work."""
@@ -98,16 +99,18 @@ def _build_schema(func: Callable) -> tuple[str, dict]:
 
 
 def tool(func: Callable | None = None, *, confirm: bool = False, name: str | None = None,
-         describe: Callable[[dict], str] | None = None):
+         describe: Callable[[dict], str] | None = None, action: bool = False):
     """Register a function as a tool. Use @tool, @tool(confirm=True), or
-    @tool(confirm=True, describe=fn) where fn(args) returns what the permission prompt shows."""
+    @tool(confirm=True, describe=fn) where fn(args) returns what the permission prompt shows.
+    action=True: the tool just does something (timer, open app...), so when it works Luna replies
+    with a quick "Done." herself instead of asking the model to write a reply (saves a model call)."""
 
     def wrap(f: Callable) -> Callable:
         description, schema = _build_schema(f)
         if not description:
             raise ValueError(f"Tool {f.__name__} needs a docstring: the model uses it to decide when to call the tool.")
         tool_name = name or f.__name__
-        REGISTRY[tool_name] = Tool(tool_name, description, f, schema, confirm, describe)
+        REGISTRY[tool_name] = Tool(tool_name, description, f, schema, confirm, describe, action)
         return f
 
     return wrap(func) if func else wrap

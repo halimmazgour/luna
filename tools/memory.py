@@ -24,7 +24,7 @@ def memory_summary() -> str:
     return "\n".join(f"- [{m['id']}] {m['fact']}" for m in _load())
 
 
-@tool
+@tool(action=True)
 def remember(fact: str) -> str:
     """Save a lasting fact about the user (name, preferences, routines, projects) to long-term memory.
 
@@ -51,7 +51,7 @@ def _describe_forget(args: dict) -> str:
     return f'delete memory #{memory["id"]}: "{memory["fact"]}"'
 
 
-@tool(confirm=True, describe=_describe_forget)
+@tool(confirm=True, describe=_describe_forget, action=True)
 def forget(memory_id: int) -> str:
     """Delete one memory by its id (use recall first to see ids).
 

@@ -48,7 +48,10 @@ MODELS_DIR = ROOT / "models"
 # Workspaces: say "set up my workspace" (or "set up study") and Luna opens these apps. Add your own.
 WORKSPACES = {
     "work": ["Claude", "Brave", "Spotify"],
+    "gaming": ["Steam", "Discord"],
 }
+
+KEEP_ALIVE = -1  # keep the model loaded while Luna runs (-1 = forever; freed when you /quit). e.g. "10m" to unload after idle
 
 CONFIRMATIONS = ["Okay sir.", "Done.", "Sure thing.", "Right away."]  # how Luna confirms actions
 GREETING_REPLY = "Yes sir, how can I help you?"  # instant answer when you just say "Hey Luna", "Luna", "Hi"...
@@ -61,8 +64,8 @@ When you learn something lasting about the user (name, preferences, routines, pr
 When the user tells you how to behave from now on ("next time...", "always...", "stop..."), call remember to save it before you reply, then follow it for the rest of the conversation. Never claim you saved something unless the remember tool ran.
 If no tool can do what the user asks, say so plainly and suggest how that tool could be added.
 Keep replies short and plain: this is a terminal, so avoid heavy markdown and emojis. Never add "let me know if you need anything else".
-After doing an action successfully, reply with only one of these, without quote marks: {" / ".join(CONFIRMATIONS)}
-For questions, give just the answer in one short sentence."""
+Never say you will check or do something later: call the tool right away, in the same reply.
+For questions, give just the answer in one short sentence. For chat (jokes, small talk), answer naturally and briefly."""
 
 GEMINI_SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a warm, witty personal assistant, talking directly to the user.
 Answer the task fully and accurately. Never mention being handed a task, a cloud model or another assistant:
