@@ -100,6 +100,7 @@ Restart Luna and ask "roll a d20".
 | `open_website` | Opens a URL |
 | `open_app` | Opens an installed app; typos are fine |
 | `system_info` | OS, CPU, disk space |
+| `setup_workspace` | Opens a set of apps at once ("set up my workspace": Claude, Brave, Spotify). Edit `WORKSPACES` in config.py |
 | `set_reminder` | Reminder in X minutes/hours or at a time ("6pm", "tomorrow 9:00"); Windows notification when due |
 | `set_timer` | Countdown timer with a notification |
 | `list_reminders` | Upcoming reminders and timers (also the `/reminders` command) |

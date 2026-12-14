@@ -45,6 +45,11 @@ WHISPER_HINTS = "Luna, Benguerir, Casablanca, Marrakesh, Rabat, Spotify"  # name
 PIPER_VOICE = "en_US-hfc_female-medium"  # or "en_US-amy-medium"; files live in models/piper
 MODELS_DIR = ROOT / "models"
 
+# Workspaces: say "set up my workspace" (or "set up study") and Luna opens these apps. Add your own.
+WORKSPACES = {
+    "work": ["Claude", "Brave", "Spotify"],
+}
+
 CONFIRMATIONS = ["Okay sir.", "Done.", "Sure thing.", "Right away."]  # how Luna confirms actions
 GREETING_REPLY = "Yes sir, how can I help you?"  # instant answer when you just say "Hey Luna", "Luna", "Hi"...
 
