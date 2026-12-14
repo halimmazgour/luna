@@ -1,0 +1,48 @@
+"""Settings you might want to tweak."""
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+
+
+def _load_env(path: Path) -> None:
+    """Read KEY=value lines from .env into environment variables (keeps secrets out of the code)."""
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if sep and not key.strip().startswith("#"):
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env(ROOT / ".env")
+
+# --- Local brain (Ollama): free, private, handles everything by default ---
+LOCAL_MODEL = "qwen3:8b"        # try "qwen3:4b" if replies feel slow
+LOCAL_THINK = False             # True = smarter but much slower replies
+OLLAMA_HOST = "http://localhost:11434"
+
+# --- Heavy brain (Gemini free tier): only for big tasks ---
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = "gemini-3.5-flash-lite"   # free tier: 15 requests/min, 500/day
+GEMINI_WEB_SEARCH = True        # let Gemini use the free DuckDuckGo web_search tool (max 3 searches per answer)
+GEMINI_CONTEXT_TURNS = 3        # how many recent exchanges Gemini sees (0 = only the task)
+
+MAX_TOOL_ROUNDS = 15            # safety cap on tool calls per message
+
+ASSISTANT_NAME = "Luna"
+DATA_DIR = ROOT / "data"        # memory and other saved state live here
+DATA_DIR.mkdir(exist_ok=True)
+
+SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a female personal assistant running on the user's Windows PC.
+You talk with the user in a terminal. Be concise, warm and a little witty, like a capable butler.
+Use your tools to act on the user's computer instead of guessing. For weather, use get_weather. For anything else current (news, prices, recent events), use web_search.
+For heavy tasks (long explanations, planning, writing, coding, research, current events), use ask_gemini.
+When you learn something lasting about the user (name, preferences, routines, projects), save it with the remember tool.
+If no tool can do what the user asks, say so plainly and suggest how that tool could be added.
+Keep replies short and plain: this is a terminal, so avoid heavy markdown."""
+
+GEMINI_SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a warm, witty personal assistant, talking directly to the user.
+Answer the task fully and accurately. Never mention being handed a task, a cloud model or another assistant:
+just answer as {ASSISTANT_NAME}. Your answer is shown in a terminal, so use plain text with simple dashes
+for lists, no tables or heavy markdown."""

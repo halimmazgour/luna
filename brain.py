@@ -1,0 +1,159 @@
+"""Luna's brain: a local model (Ollama) runs the conversation and the tools,
+and hands heavy tasks to Gemini.
+
+Routing:
+  - Every message goes to the local model first.
+  - The local model can call the special `ask_gemini` tool for heavy tasks.
+  - Starting a message with "!" sends it straight to Gemini.
+  - If Gemini is unavailable (limit hit, offline, no key), the local model answers instead.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Callable
+
+import ollama
+
+import config
+import gemini
+from registry import Tool
+
+ASK_GEMINI = {
+    "type": "function",
+    "function": {
+        "name": "ask_gemini",
+        "description": (
+            "Hand a heavy task to a stronger cloud AI and show its answer to the user. Use it for long or "
+            "detailed explanations, planning, writing, math or coding help, comparisons, and anything needing "
+            "up-to-date info from the web. Do NOT use it for simple chat or for tasks your other tools can do, "
+            "and never include private facts about the user unless the task needs them."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"task": {"type": "string", "description": "The full task, self-contained."}},
+            "required": ["task"],
+        },
+    },
+}
+
+
+@dataclass
+class Reply:
+    text: str
+    source: str  # "local" or "gemini"
+    note: str = ""  # e.g. why Gemini wasn't used
+
+
+class Brain:
+    def __init__(self, tools: dict[str, Tool], system_prompt: str,
+                 ask_permission: Callable[[str], bool],  # gets e.g. "open Spotify", returns yes/no
+                 on_tool_call: Callable[[str, dict], None] = lambda n, a: None):
+        self.tools = tools
+        self.ask_permission = ask_permission
+        self.on_tool_call = on_tool_call
+        self.messages: list[dict] = [{"role": "system", "content": system_prompt}]
+        self.client = ollama.Client(host=config.OLLAMA_HOST)
+
+    # ---- public -------------------------------------------------------------
+
+    def ask(self, user_text: str) -> Reply:
+        start = len(self.messages)
+        try:
+            if user_text.startswith("!"):
+                return self._forced_gemini(user_text[1:].strip())
+            self.messages.append({"role": "user", "content": user_text})
+            return self._local_loop()
+        except BaseException:
+            del self.messages[start:]  # drop a half-finished turn (Ctrl+C, errors)
+            raise
+
+    # ---- routing ------------------------------------------------------------
+
+    def _forced_gemini(self, task: str) -> Reply:
+        recent = self._recent_chat()
+        self.messages.append({"role": "user", "content": task})
+        try:
+            answer = gemini.ask_gemini(task, recent)
+        except gemini.GeminiUnavailable as e:
+            reply = self._local_loop()
+            reply.note = f"Gemini unavailable: {e}. Answered locally."
+            return reply
+        self.messages.append({"role": "assistant", "content": answer})
+        return Reply(answer, "gemini")
+
+    def _local_loop(self) -> Reply:
+        note = ""
+        for _ in range(config.MAX_TOOL_ROUNDS):
+            response = self.client.chat(
+                model=config.LOCAL_MODEL,
+                messages=self.messages,
+                tools=self._tool_definitions(),
+                think=config.LOCAL_THINK,
+            )
+            msg = response.message
+            self.messages.append(msg.model_dump(exclude_none=True))
+
+            if not msg.tool_calls:
+                return Reply((msg.content or "").strip() or "(no reply)", "local", note)
+
+            for call in msg.tool_calls:
+                name, args = call.function.name, dict(call.function.arguments or {})
+                self.on_tool_call(name, args)
+
+                if name == "ask_gemini":
+                    task = str(args.get("task", ""))
+                    try:
+                        answer = gemini.ask_gemini(task, self._recent_chat())
+                    except gemini.GeminiUnavailable as e:
+                        note = f"Gemini unavailable: {e}. Answered locally."
+                        self._tool_result(name, f"ask_gemini failed ({e}). Answer the user yourself as best you can.")
+                        continue
+                    # Show Gemini's answer as-is: the small model re-wording it would only lose detail.
+                    self._tool_result(name, "Answer delivered to the user directly.")
+                    self.messages.append({"role": "assistant", "content": answer})
+                    return Reply(answer, "gemini")
+
+                text, _ = self._run_tool(name, args)
+                self._tool_result(name, text)
+
+        return Reply("(Stopped: too many tool calls in a row.)", "local", note)
+
+    # ---- helpers ------------------------------------------------------------
+
+    def _tool_definitions(self) -> list[dict]:
+        defs = [{"type": "function", "function": {"name": t.name, "description": t.description,
+                                                   "parameters": t.input_schema}} for t in self.tools.values()]
+        if config.GEMINI_API_KEY:
+            defs.append(ASK_GEMINI)
+        return defs
+
+    def _tool_result(self, name: str, text: str) -> None:
+        self.messages.append({"role": "tool", "tool_name": name, "content": text})
+
+    def _run_tool(self, name: str, args: dict) -> tuple[str, bool]:
+        tool = self.tools.get(name)
+        if tool is None:
+            return f"Error: unknown tool {name}", True
+        if tool.confirm:
+            try:
+                action = tool.summary(args)  # e.g. finds the real app before asking
+            except Exception as e:
+                return f"Error: {e}", True
+            if not self.ask_permission(action):
+                return "The user said no, so this was not done. Don't retry unless they ask.", True
+        try:
+            result = tool.func(**args)
+        except Exception as e:
+            return f"Error: {type(e).__name__}: {e}", True
+        if not isinstance(result, str):
+            result = json.dumps(result, default=str, ensure_ascii=False)
+        return result, False
+
+    def _recent_chat(self) -> str:
+        """The last few plain chat turns (no tool output, no memory) to give Gemini context."""
+        turns = [m for m in self.messages
+                 if m["role"] in ("user", "assistant") and m.get("content") and not m.get("tool_calls")]
+        turns = turns[-2 * config.GEMINI_CONTEXT_TURNS:] if config.GEMINI_CONTEXT_TURNS else []
+        return "\n".join(f"{m['role']}: {m['content']}" for m in turns)

@@ -1,0 +1,5 @@
+ollama
+google-genai
+ddgs
+httpx
+winotify

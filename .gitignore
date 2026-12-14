@@ -1,0 +1,10 @@
+# Secrets: your Gemini key lives here. Never commit it.
+.env
+
+# Personal data: memories, reminders
+data/
+
+# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
