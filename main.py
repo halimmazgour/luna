@@ -147,7 +147,7 @@ def is_greeting(text: str) -> bool:
 
 def build_system_prompt() -> str:
     memories = memory_summary()
-    prompt = config.SYSTEM_PROMPT
+    prompt = config.SYSTEM_PROMPT + f"\nToday is {datetime.now():%A %d %B %Y}."
     if config.VOICE_ENABLED:
         prompt += ("\nSome messages are spoken and transcribed, so they may contain small mistakes: "
                    "guess the intended words. Spoken replies are read aloud, so keep those short and plain.")

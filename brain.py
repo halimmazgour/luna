@@ -26,9 +26,10 @@ ASK_GEMINI = {
     "function": {
         "name": "ask_gemini",
         "description": (
-            "Hand a heavy task to a stronger cloud AI and show its answer to the user. Use it for long or "
-            "detailed explanations, planning, writing, math or coding help, comparisons, and anything needing "
-            "up-to-date info from the web. Do NOT use it for simple chat or for tasks your other tools can do, "
+            "Hand a task to a stronger cloud AI that can search the web, and show its answer to the user. Use it "
+            "for: news, sports results, prices, recent events and any fact that may have changed; long or "
+            "detailed explanations, planning, writing, math or coding help, comparisons. "
+            "Do NOT use it for simple chat or for tasks your other tools can do (weather, time, timers, apps), "
             "and never include private facts about the user unless the task needs them."
         ),
         "parameters": {
@@ -56,6 +57,7 @@ class Brain:
         self.on_tool_call = on_tool_call
         self.messages: list[dict] = [{"role": "system", "content": system_prompt}]
         self.client = ollama.Client(host=config.OLLAMA_HOST)
+        self.gemini_down = False  # set when Gemini fails, so the local model gets web_search back
 
     # ---- public -------------------------------------------------------------
 
@@ -136,7 +138,9 @@ class Brain:
                         answer = gemini.ask_gemini(task, self._recent_chat())
                     except gemini.GeminiUnavailable as e:
                         note = f"Gemini unavailable: {e}. Answered locally."
-                        self._tool_result(name, f"ask_gemini failed ({e}). Answer the user yourself as best you can.")
+                        self.gemini_down = True
+                        self._tool_result(name, f"ask_gemini failed ({e}). Answer the user yourself as best you "
+                                                "can; use web_search for anything current.")
                         continue
                     # Show Gemini's answer as-is: the small model re-wording it would only lose detail.
                     self._tool_result(name, "Answer delivered to the user directly.")
@@ -161,9 +165,13 @@ class Brain:
     # ---- helpers ------------------------------------------------------------
 
     def _tool_definitions(self) -> list[dict]:
+        # With Gemini available, the local model doesn't get web_search: it reads search results badly,
+        # so current-events questions go to Gemini (which searches itself). If Gemini fails, web_search comes back.
+        gemini_ok = bool(config.GEMINI_API_KEY) and not self.gemini_down
         defs = [{"type": "function", "function": {"name": t.name, "description": t.description,
-                                                   "parameters": t.input_schema}} for t in self.tools.values()]
-        if config.GEMINI_API_KEY:
+                                                   "parameters": t.input_schema}}
+                for t in self.tools.values() if not (gemini_ok and t.name == "web_search")]
+        if gemini_ok:
             defs.append(ASK_GEMINI)
         return defs
 

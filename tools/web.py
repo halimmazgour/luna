@@ -1,5 +1,7 @@
 """Free web search through DuckDuckGo: no key, no account, no billing."""
 
+from datetime import datetime
+
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException
 
@@ -19,7 +21,7 @@ def web_search(query: str, news: bool = False) -> str:
     """Search the web for current information: news, facts, prices, weather, sports, anything recent.
 
     Args:
-        query: What to search for, e.g. "AI news today" or "weather in Casablanca".
+        query: What to search for, e.g. "AI news today". Use real years, not "last year": e.g. "Champions League final 2026 winner".
         news: True to search recent news articles instead of general web pages.
     """
     results = _search(query, news)
@@ -35,4 +37,6 @@ def web_search(query: str, news: bool = False) -> str:
         lines.append(f"{len(lines) + 1}. {r.get('title', '')}{date}{source}\n   {r.get('body', '')}\n   {url}")
     if not lines:
         return f"No results found for '{query}'. Try different, simpler search words."
-    return "Search results:\n" + "\n".join(lines)
+    today = datetime.now().strftime("%A %d %B %Y")
+    return (f"Search results (today is {today}; read the dates to find the most recent answer, "
+            f"and answer from these results):\n" + "\n".join(lines))
