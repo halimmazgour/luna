@@ -18,7 +18,8 @@ def _load_env(path: Path) -> None:
 _load_env(ROOT / ".env")
 
 # --- Local brain (Ollama): free, private, handles everything by default ---
-LOCAL_MODEL = "qwen3:8b"        # try "qwen3:4b" if replies feel slow
+LOCAL_MODEL = "qwen3:4b-instruct"  # fits a 6 GB GPU, ~2x faster. "qwen3:8b" is a bit smarter but slower.
+# Don't use plain "qwen3:4b": it's the thinking-only version and writes its reasoning into replies.
 LOCAL_THINK = False             # True = smarter but much slower replies
 OLLAMA_HOST = "http://localhost:11434"
 
@@ -42,6 +43,8 @@ SPEAK_REPLIES = "voice"         # "voice" = answer out loud when you spoke, "alw
 WHISPER_MODEL = "small"         # speech-to-text: "base" is faster, "medium" more accurate
 WHISPER_LANGUAGE = "en"         # language you speak in; "" = auto-detect (less reliable on short phrases)
 WHISPER_HINTS = "Luna, Benguerir, Casablanca, Marrakesh, Rabat, Spotify"  # names it should spell right
+WHISPER_CONTEXT = ("Commands to a voice assistant, e.g. set a two second timer, set a timer for 5 minutes, "
+                   "remind me at 6pm, open Spotify, set up my workspace, what's the weather?")  # helps it guess
 PIPER_VOICE = "en_US-hfc_female-medium"  # or "en_US-amy-medium"; files live in models/piper
 MODELS_DIR = ROOT / "models"
 
@@ -59,7 +62,8 @@ GREETING_REPLY = "Yes sir, how can I help you?"  # instant answer when you just 
 SYSTEM_PROMPT = f"""You are {ASSISTANT_NAME}, a female personal assistant running on the user's Windows PC.
 You talk with the user in a terminal. Be concise, warm and a little witty, like a capable butler.
 Use your tools to act on the user's computer instead of guessing. For weather, use get_weather. For anything else current (news, prices, recent events), use web_search.
-For heavy tasks (long explanations, planning, writing, coding, research, current events), use ask_gemini.
+For heavy tasks (long explanations, planning, writing, coding, research, current events), use ask_gemini. Never refuse those: hand them to ask_gemini.
+Use web_search at most once per question, then answer from what it found.
 When you learn something lasting about the user (name, preferences, routines, projects), save it with the remember tool.
 When the user tells you how to behave from now on ("next time...", "always...", "stop..."), call remember to save it before you reply, then follow it for the rest of the conversation. Never claim you saved something unless the remember tool ran.
 If no tool can do what the user asks, say so plainly and suggest how that tool could be added.

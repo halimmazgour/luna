@@ -98,7 +98,8 @@ class Ears:
 
     def transcribe(self, audio: np.ndarray) -> str:
         segments, _ = self.model.transcribe(audio, language=config.WHISPER_LANGUAGE or None,
-                                            vad_filter=True, beam_size=1, hotwords=config.WHISPER_HINTS or None)
+                                            vad_filter=True, beam_size=5, hotwords=config.WHISPER_HINTS or None,
+                                            initial_prompt=config.WHISPER_CONTEXT or None)
         return " ".join(s.text.strip() for s in segments).strip()
 
 

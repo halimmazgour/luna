@@ -7,6 +7,7 @@ import queue
 import re
 import sys
 import threading
+import time
 from datetime import datetime
 
 import httpx
@@ -20,7 +21,8 @@ from tools.memory import memory_summary
 from tools.reminders import list_reminders, start_checker
 
 # Simple ANSI colours (work in Windows Terminal and modern PowerShell).
-CYAN, MAGENTA, GREY, YELLOW, RED, RESET = "\033[96m", "\033[95m", "\033[90m", "\033[93m", "\033[91m", "\033[0m"
+CYAN, MAGENTA, GREY, YELLOW, RED, GREEN, RESET = ("\033[96m", "\033[95m", "\033[90m", "\033[93m", "\033[91m",
+                                                  "\033[92m", "\033[0m")
 os.system("")  # enables ANSI colours in older Windows consoles
 
 HELP = """Commands:
@@ -155,10 +157,15 @@ def build_system_prompt() -> str:
 
 
 def warm_up(brain: Brain) -> None:
+    started = time.time()
     try:
         brain.warm_up()
     except Exception:
-        pass  # Ollama not running: the real message will show the error
+        return  # Ollama not running: the real message will show the error
+    print(f"\r{GREEN}  {config.ASSISTANT_NAME} is ready ({time.time() - started:.0f}s).{RESET}\n{PROMPT}",
+          end="", flush=True)
+    if mouth and config.SPEAK_REPLIES != "never":
+        say("Ready, sir.")
 
 
 def goodbye(brain: Brain) -> None:
@@ -184,6 +191,7 @@ def main() -> None:
     print()
     start_checker(on_reminder)
     threading.Thread(target=read_keyboard, daemon=True).start()
+    print(f"{GREY}  Warming up the model... (messages sent now wait until it's ready){RESET}")
     threading.Thread(target=warm_up, args=(brain,), daemon=True).start()
 
     while True:

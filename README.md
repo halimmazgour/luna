@@ -1,6 +1,6 @@
 # Luna: hybrid personal assistant (text version)
 
-Free to run: a **local model** (Ollama, Qwen3 8B) does everyday work on your PC, and hands
+Free to run: a **local model** (Ollama, Qwen3 4B Instruct) does everyday work on your PC, and hands
 **heavy tasks** to **Gemini** on Google's free tier.
 
 ## Setup (one time)
@@ -8,7 +8,7 @@ Free to run: a **local model** (Ollama, Qwen3 8B) does everyday work on your PC,
 1. Install Ollama and download the local model (about 9 GB in total):
    ```powershell
    winget install Ollama.Ollama
-   ollama pull qwen3:8b
+   ollama pull qwen3:4b-instruct
    ```
 2. Get a free Gemini key: https://aistudio.google.com -> **API Keys** -> Create API key.
    Copy `.env.example` to `.env` and paste the key after `GEMINI_API_KEY=`.

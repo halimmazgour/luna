@@ -95,7 +95,15 @@ class Brain:
         self.messages.append({"role": "assistant", "content": answer})
         return Reply(answer, "gemini")
 
+    def _fake_confirmation(self, text: str, start: int) -> bool:
+        """True if the reply is just "Done."-style but no tool ran since the user's message."""
+        plain = lambda s: s.strip(' ."!').lower()
+        if plain(text) not in {plain(c) for c in config.CONFIRMATIONS}:
+            return False
+        return not any(m.get("role") == "tool" for m in self.messages[start:])
+
     def _local_loop(self) -> Reply:
+        start = len(self.messages) - 1  # index of the user's message
         note = ""
         for _ in range(config.MAX_TOOL_ROUNDS):
             response = self.client.chat(
@@ -109,7 +117,12 @@ class Brain:
             self.messages.append(msg.model_dump(exclude_none=True))
 
             if not msg.tool_calls:
-                return Reply((msg.content or "").strip() or "(no reply)", "local", note)
+                text = (msg.content or "").strip() or "(no reply)"
+                if self._fake_confirmation(text, start):
+                    # "Sure thing." with no tool run this turn: nothing was done, so don't pretend.
+                    text = "Sorry sir, I didn't catch that. Could you say it again?"
+                    self.messages[-1] = {"role": "assistant", "content": text}
+                return Reply(text, "local", note)
 
             quick_ok = True  # stays True if every tool this round was an action that worked
             extra = ""
